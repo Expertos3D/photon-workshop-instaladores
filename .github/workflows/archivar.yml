@@ -1,0 +1,59 @@
+name: Archivar instaladores de Anycubic
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  archivar:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Descargar del servidor de Anycubic y comprobar SHA-256
+        run: |
+          set -euo pipefail
+          CDN=https://cdn.anycubic-cloud.anycubic.com/file
+          mkdir -p v4.2.2 v3.6.5
+          curl -fsSL --retry 3 -o v4.2.2/AnycubicPhotonWorkshop_v4.2.2_x64.exe "$CDN/2026/12/03/exe/179628010755576300/AnycubicPhotonWorkshop_V4.2.2_x64.exe"
+          curl -fsSL --retry 3 -o v4.2.2/AnycubicPhotonWorkshop_v4.2.2.dmg "$CDN/2026/12/03/dmg/179627928398336300/AnycubicPhotonWorkshop_v4.2.2.dmg"
+          curl -fsSL --retry 3 -o v3.6.5/AnycubicPhotonWorkshop_v3.6.5_x64.exe "$CDN/2025/08/08/exe/68957101991721549b733c0d451fc72b/AnycubicPhotonWorkshop_v3.6.5_x64.exe"
+          curl -fsSL --retry 3 -o v3.6.5/AnycubicPhotonWorkshop_v3.6.5.dmg "$CDN/2025/08/08/dmg/689571c72a576d20809ca0727dc5ee5c/AnycubicPhotonWorkshop_v3.6.5.dmg"
+          printf '%s  %s\n' cfca2cc02127debe7915468ed44c6ff376cdb1fa5ac78f5526bc304ca9b590f7 AnycubicPhotonWorkshop_v4.2.2.dmg b5838c816c241a30807968fc0415117589cd7acc8b61e7ef464a1cb6448135ba AnycubicPhotonWorkshop_v4.2.2_x64.exe > v4.2.2/SHA256SUMS.txt
+          printf '%s  %s\n' 2ae527da31fec89f37ab86bd2ca6d1b361ee5b81e667fec87c3d7b86327c0653 AnycubicPhotonWorkshop_v3.6.5.dmg 11f6a217971803992b47953a4fafcd1f22df987c8abd94bc30fd455f1908d321 AnycubicPhotonWorkshop_v3.6.5_x64.exe > v3.6.5/SHA256SUMS.txt
+          (cd v4.2.2 && sha256sum -c SHA256SUMS.txt)
+          (cd v3.6.5 && sha256sum -c SHA256SUMS.txt)
+
+      - name: Publicar releases
+        run: |
+          set -euo pipefail
+          GUIA=https://expertos3d.com/software-3d/anycubic-photon-workshop
+          printf '%s\n' \
+            "Instaladores oficiales de Anycubic Photon Workshop 3.6.5, sin modificar, descargados del servidor de Anycubic (cdn.anycubic-cloud.anycubic.com)." "" \
+            "- Windows 64 bits: AnycubicPhotonWorkshop_v3.6.5_x64.exe" \
+            "- macOS: AnycubicPhotonWorkshop_v3.6.5.dmg" \
+            "- Sumas SHA-256: SHA256SUMS.txt" "" \
+            "Última versión de la rama 3, por si la versión 4 da problemas con tu impresora. Para la versión actual, mira la release más reciente." "" \
+            "Guía: $GUIA" > notas-3.6.5.md
+          printf '%s\n' \
+            "Instaladores oficiales de Anycubic Photon Workshop 4.2.2 (diciembre de 2026), sin modificar, descargados del servidor de Anycubic (cdn.anycubic-cloud.anycubic.com)." "" \
+            "- Windows 64 bits: AnycubicPhotonWorkshop_v4.2.2_x64.exe" \
+            "- macOS: AnycubicPhotonWorkshop_v4.2.2.dmg" \
+            "- Sumas SHA-256: SHA256SUMS.txt" "" \
+            "Novedad de la 4.2.2 según Anycubic: corrige que la exposición personalizada no se aplicara." "" \
+            "Guía: $GUIA" > notas-4.2.2.md
+          publicar() {
+            tag=$1; titulo=$2; notas=$3; latest=$4
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release upload "$tag" "$tag"/* --clobber
+              gh release edit "$tag" --title "$titulo" --notes-file "$notas" --draft=false --latest="$latest"
+            else
+              gh release create "$tag" "$tag"/* --target main --title "$titulo" --notes-file "$notas" --latest="$latest"
+            fi
+          }
+          publicar v3.6.5 "Photon Workshop 3.6.5 (última versión de la rama 3)" notas-3.6.5.md false
+          publicar v4.2.2 "Photon Workshop 4.2.2" notas-4.2.2.md true
+          gh release list
